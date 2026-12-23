@@ -2,6 +2,7 @@ import pytest
 from datetime import datetime
 import pandas as pd
 
+import astropy.units as u
 
 from ..catalog import Catalog
 
@@ -148,15 +149,15 @@ class TestCatalog:
         result = catalog2.find_file_closest_to_date(None)
         assert result.empty
 
-    def test_find_file_by_wavelength(self, catalog3):
-        result = catalog3.find_files_by_wavelength(wavelength="70.8")
+    def test_find_file_by_wavelength(self, catalog_empty, catalog3):
+        result = catalog3.find_files_by_wavelength(wavelength=70.8 * u.nm)
         assert len(result) == 23371
-        result = catalog3.find_files_by_wavelength("70.8")
-        assert len(result) == 23371
-        result = catalog3.find_files_by_wavelength(70.8)
-        assert len(result) == 23371
+        result = catalog3.find_files_by_wavelength(770 * u.angstrom)
+        assert len(result) == 27421
+        result = catalog_empty.find_files_by_wavelength(70.8 * u.nm)
+        assert result.empty
 
-    def test_find_files(self, catalog2):
+    def test_find_files(self, catalog2, catalog3):
         result = Catalog().find_files()
         assert result.empty
         result = catalog2.find_files()
@@ -168,6 +169,15 @@ class TestCatalog:
         expected_filename = "solo_L2_spice-n-exp_20211204T120022_V02_83886365-000.fits"
         result = catalog2.find_files(closest_to_date="2021-10-10")
         assert len(result) == 1
+        assert result.iloc[0].FILENAME == expected_filename
+        expected_filename = "solo_L2_spice-n-exp_20211001T000111_V03_83886104-000.fits"
+        result = catalog3.find_files(
+            level="L2",
+            date_min="2021-10-01",
+            date_max="2021-11-01",
+            wavelength=77.0 * u.nm,
+        )
+        assert len(result) == 879
         assert result.iloc[0].FILENAME == expected_filename
 
     def test__format_time_range(self, catalog2):
