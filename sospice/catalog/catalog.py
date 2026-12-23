@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 
 from astropy.utils.data import download_file
+import astropy.units as u
 
 from .release import Release
 from .file_metadata import FileMetadata, required_columns
@@ -216,15 +217,16 @@ class Catalog(pd.DataFrame):
         index = df.index.get_indexer([date], method="nearest")
         df.reset_index(inplace=True)
         return df.iloc[index[0]]
-    
+
+    @u.quantity_input(wavelength=u.nm)
     def find_files_by_wavelength(self, wavelength):
         """
         Find files by wavelength included in observed wavelength ranges.
 
         Parameters
         ----------
-        wavelength:
-            Wavelength that must be included in the file wavelength's range
+        wavelength: astropy.units.Quantity
+            Wavelength that must be included in the observation's wavelength range
 
         Return
         ------
@@ -233,17 +235,19 @@ class Catalog(pd.DataFrame):
         """
         if self.empty:
             return self
-        df = self
-        if wavelength is not None:
-
-            wavelength =  float(wavelength) * u.nm
-            contains_wl = df.apply(lambda row: wavelength in FileMetadata(row).get_wavelengths(), axis=1)
-            df = df[contains_wl]
-
-        return Catalog(data_frame=df)
+        contains_wl = self.apply(
+            lambda row: wavelength in FileMetadata(row).get_wavelengths(), axis=1
+        )
+        return Catalog(data_frame=self[contains_wl])
 
     def find_files(
-        self, query=None, date_min=None, date_max=None, closest_to_date=None, wavelength=None, **kwargs
+        self,
+        query=None,
+        date_min=None,
+        date_max=None,
+        wavelength=None,
+        closest_to_date=None,
+        **kwargs,
     ):
         """
         Find files according to different criteria on metadata.
@@ -256,6 +260,8 @@ class Catalog(pd.DataFrame):
             Minimum date of a date range
         date_max:
             Maximum date of a date range
+        wavelength: astropy.units.Quantity
+            Wavelength that must be included in the observation's wavelength range
         closest_to_date: datetime.datetime, pandas.Timestamp...
             Find the file closest to a date.
         kwargs: dict
@@ -269,7 +275,7 @@ class Catalog(pd.DataFrame):
         Notes:
 
         * Filtering is done by keyword exact match (LEVEL, SOOPNAME, MISOSTDU...),
-          then using the generic query string, then by date range, then by closest date.
+          then using the generic query string, then by date range, then by wavelength, then by closest date.
         * Keywords are converted to upper case (FITS keywords), so they can be passed as lowercase arguments
         * Selects LEVEL="L2" by default; if you want all levels, please specify LEVEL=None
         * Date arguments are compared to DATE-BEG.
@@ -290,7 +296,6 @@ class Catalog(pd.DataFrame):
                 .to_frame()
                 .T
             )
-        
         return df
 
     def mid_time(self, method=None):
@@ -396,9 +401,7 @@ class Catalog(pd.DataFrame):
         colors = (
             mcolors.TABLEAU_COLORS
             if color is None
-            else color
-            if type(color) is list
-            else [color]
+            else color if type(color) is list else [color]
         )
         study_color = dict(zip(studies, cycle(colors)))
         fovs["fov_color"] = fovs.apply(lambda row: study_color[row.STUDY], axis=1)
