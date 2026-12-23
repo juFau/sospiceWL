@@ -3,7 +3,7 @@ import copy
 import warnings
 
 
-def pix_desat(hdu_list, nbHdu=None, hduName=None, threshold=None):
+def pixel_desaturation(hdu_list, nbHdu=None, hduName=None, threshold=None):
     """
     Replace NaN values in pixels affected by saturation by an estimated value.
 

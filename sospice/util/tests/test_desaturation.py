@@ -1,5 +1,5 @@
 import numpy as np
-from ..desaturation import pix_desat
+from ..desaturation import pixel_desaturation
 import pytest
 
 from astropy.io import fits
@@ -45,6 +45,6 @@ def hdu_list():
 
 
 def test_desat(hdu_list):
-    hdutest_corr = pix_desat(hdu_list)
+    hdutest_corr = pixel_desaturation(hdu_list)
     assert np.isnan(hdu_list[0].data[0, :, :, 0]).sum() == 100
     assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
