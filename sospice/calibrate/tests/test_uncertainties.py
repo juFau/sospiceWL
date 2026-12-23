@@ -5,7 +5,6 @@ import astropy.units as u
 
 from ..uncertainties import spice_error
 
-
 specrad_unit = u.mW / u.m**2 / u.sr / u.nm
 
 

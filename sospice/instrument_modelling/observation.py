@@ -161,9 +161,7 @@ class Observation:
         return av_noise_contribution, sigma
 
     @u.quantity_input
-    def noise_effects_from_l2(
-        self, data: u.W / u.m**2 / u.sr / u.nm, wvl: u.Angstrom
-    ):
+    def noise_effects_from_l2(self, data: u.W / u.m**2 / u.sr / u.nm, wvl: u.Angstrom):
         """
         Return total (measured) signal increase and standard deviation due to noises
 
