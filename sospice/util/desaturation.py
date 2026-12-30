@@ -1,9 +1,54 @@
-from astropy.io import fits
 import copy
 import warnings
+import numpy as np
+
+from astropy.io import fits
 
 
-def pixel_desaturation(hdu_list, nbHdu=None, hduName=None, threshold=None):
+def _is_valid_spectral_hdu_index(hdu_list, index_value):
+    """
+    Check that index_value is a valid spectral window HDU index.
+
+    Note: the case of an (extname, version) tuple is not fully analyzed.
+
+    Parameters
+    ----------
+    index_value: HDUList index (int or str)
+
+    Return
+    ------
+    bool: True if valid.
+    """
+    try:
+        hdu = hdu_list[index_value]
+    except KeyError:
+        warnings.warn(f"Wrong HDU index {index_value}, will be ignored")
+        return False
+    if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)):
+        warnings.warn(
+            f"HDU {index_value} is not a not a PrimaryHDU or ImageHDU, as spectral windows should be; will be ignored"
+        )
+        return False
+    if (type(index_value) is int) and (index_value >= hdu_list[0].header["NWIN"]):
+        warnings.warn(
+            f"HDU index {index_value} is greater than number of spectral windows, will be ignored"
+        )
+        return False
+    for not_spectral_hdu in [
+        "VARIABLE_KEYWORDS",
+        "WCSDVARR",
+        "SATPIXLIST",
+        "SPIKPIXLIST",
+    ]:
+        if hdu.header["EXTNAME"].startswith(not_spectral_hdu):
+            warnings.warn(
+                f"HDU index {index_value} is not a spectral window name, will be ignored"
+            )
+            return False
+    return True
+
+
+def pixel_desaturation(hdu_list, hdu_index=list(), threshold=0.5):
     """
     Replace NaN values in pixels affected by saturation by an estimated value.
 
@@ -13,70 +58,56 @@ def pixel_desaturation(hdu_list, nbHdu=None, hduName=None, threshold=None):
 
     Parameters
     ----------
-    hdu_list: List of FITS files HDUs
-    nbHdu: (optionnal) None or List of int
-            nbHdu or hduName, will only process nbHdu if both
-            Indicates the numbers of the hdus that must be processed (starting from 0)
-            Processes all hdus if None
-    hduName: (optionnal) None or List of string
-            nbHdu or hduName, will only process nbHdu if both
-            Indicates the names of the hdus that must be processed
-    threshold: (optionnal) None or float between 0 and 1
-            Pixels are replaced only if the saturated elements contribution is under or equal to the threshold
-            if None the threshold is set to 1 (all pixels are retrieved)
+    hdu_list: HDUList
+        List of FITS files HDUs
+    hdu_index: HDUList index (int, str, or (str, int)) or list of such HDUList indices
+        Index or indices of the HDU(s) to be processed.
+        Default is to process all HDUs with spectral windows.
+    threshold: float between 0 and 1
+        Pixels are replaced only if the saturated elements contribution is under or equal to the
+        threshold (default: 0.5, i.e. pixels affected at ≤50% by saturated L1 pixels are
+        processed)
 
     Return
     ------
     HDUList
-        A new hdu list with the desaturated pixels
-        Contains only 1 hdu (the one processed) if the nbHdu option is selected
+        A copy of the input L2 HDU list, in which the pixels affected by saturation in the
+        selected HDUs have been processed.
     """
+    if len(hdu_list) == 0:
+        warnings.warn("HDU list is empty")
+        return hdu_list
+    level = hdu_list[0].header["LEVEL"]
+    if level != "L2":
+        warnings.warn(
+            f"This file is level {level} while L2 is expected, desaturation will not be done"
+        )
+        return hdu_list
+    hdu_list_corr = copy.deepcopy(hdu_list)  # TODO copy should be optional?
+    if type(hdu_index) is not list:
+        hdu_index = [hdu_index]
+    threshold = np.clip(threshold, 0.0, 1.0)
 
-    hdu_list_corr = copy.deepcopy(hdu_list)
-
-    if nbHdu is not None:
-        if all(0 <= i < len(hdu_list) for i in nbHdu):
-            hdu_list_corr = [hdu_list_corr[nbH] for nbH in nbHdu]
-        else:
-            warnings.warn("Wrong Hdu number, full hdu list processed")
-    elif hduName is not None:
-        try:
-            hdu_list_corr = [hdu_list_corr[name] for name in hduName]
-        except KeyError:
-            warnings.warn("Unknown hdu name, full hdu list processed")
-
-    if threshold is None or threshold < 0:
-        threshold = 1  # takes all estimated pixels
-
-    for ii, hdu in enumerate(hdu_list_corr):
-
-        # Select only Image HDU
-        if isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)):
-
-            Head = hdu.header
-
-            if "PIXLISTS" in Head:
-
-                print("PIX saturation detected")
-
-                tabName = Head["PIXLISTS"].split(";")[0]
-                if tabName in hdu_list:
-                    table_hdu = hdu_list[tabName]
-
-                    dataTab = table_hdu.data
-
-                    for pix in dataTab:
-                        if pix[5] <= threshold:
-                            hdu.data[
-                                int(pix[3]) - 1,
-                                int(pix[2]) - 1,
-                                int(pix[1]) - 1,
-                                int(pix[0]) - 1,
-                            ] = pix[4]
-                else:
-                    warnings.warn("Missing associated table")
-
-            else:
-                warnings.warn("No saturated pixel")
-
+    for index_value in hdu_index:
+        if not _is_valid_spectral_hdu_index(hdu_list, index_value):
+            continue
+        hdu = hdu_list_corr[index_value]
+        assert hdu.header["NAXIS"] == 4
+        if "PIXLISTS" not in hdu.header:
+            warnings.warn(f"No saturated pixels list for HDU {index_value}")
+            continue
+        table_name = hdu.header["PIXLISTS"].split(";")[0]
+        if table_name not in hdu_list_corr:
+            warnings.warn(
+                "Missing table HDU {table_name} for HDU {index_value}, HDU will be ignored"
+            )
+            continue
+        for pix in hdu_list_corr[table_name].data:
+            if pix[5] <= threshold:
+                hdu.data[
+                    int(pix[3]) - 1,
+                    int(pix[2]) - 1,
+                    int(pix[1]) - 1,
+                    int(pix[0]) - 1,
+                ] = pix[4]
     return hdu_list_corr
