@@ -1,0 +1,1 @@
+Add a pixel desaturation utility for L2 SPICE files: L2 pixels that are only partially affected by L1 saturated pixels are replaced by the value estimated from non-saturated L1 pixels.

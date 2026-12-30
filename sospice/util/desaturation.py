@@ -21,7 +21,7 @@ def _is_valid_spectral_hdu_index(hdu_list, index_value):
     """
     try:
         hdu = hdu_list[index_value]
-    except KeyError:
+    except KeyError, IndexError, TypeError:
         warnings.warn(f"Wrong HDU index {index_value}, will be ignored")
         return False
     if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)):
@@ -40,7 +40,7 @@ def _is_valid_spectral_hdu_index(hdu_list, index_value):
         "SATPIXLIST",
         "SPIKPIXLIST",
     ]:
-        if hdu.header["EXTNAME"].startswith(not_spectral_hdu):
+        if hdu.header.get("EXTNAME", "").startswith(not_spectral_hdu):
             warnings.warn(
                 f"HDU index {index_value} is not a spectral window name, will be ignored"
             )
@@ -48,7 +48,7 @@ def _is_valid_spectral_hdu_index(hdu_list, index_value):
     return True
 
 
-def pixel_desaturation(hdu_list, hdu_index=list(), threshold=0.5):
+def pixel_desaturation(hdu_list, hdu_index=None, threshold=0.5):
     """
     Replace NaN values in pixels affected by saturation by an estimated value.
 
@@ -76,7 +76,7 @@ def pixel_desaturation(hdu_list, hdu_index=list(), threshold=0.5):
     """
     if len(hdu_list) == 0:
         warnings.warn("HDU list is empty")
-        return hdu_list
+        return copy.deepcopy(hdu_list)
     level = hdu_list[0].header["LEVEL"]
     if level != "L2":
         warnings.warn(
@@ -84,30 +84,39 @@ def pixel_desaturation(hdu_list, hdu_index=list(), threshold=0.5):
         )
         return hdu_list
     hdu_list_corr = copy.deepcopy(hdu_list)  # TODO copy should be optional?
+    if hdu_index is None:
+        hdu_index = list(range(hdu_list[0].header["NWIN"]))
     if type(hdu_index) is not list:
         hdu_index = [hdu_index]
-    threshold = np.clip(threshold, 0.0, 1.0)
+    if (threshold < 0.0) or (threshold > 1.0):
+        warnings.warn(
+            f"Threshold {threshold} should be between 0 and 1; clipping it to [0, 1]"
+        )
+        threshold = np.clip(threshold, 0.0, 1.0)
 
     for index_value in hdu_index:
         if not _is_valid_spectral_hdu_index(hdu_list, index_value):
             continue
         hdu = hdu_list_corr[index_value]
-        assert hdu.header["NAXIS"] == 4
+        if hdu.header["NAXIS"] != 4:
+            raise ValueError(
+                f"NAXIS for HDU {hdu.header['EXTNAME']} is {hdu.header["NAXIS"]} but should be 4"
+            )
         if "PIXLISTS" not in hdu.header:
             warnings.warn(f"No saturated pixels list for HDU {index_value}")
             continue
         table_name = hdu.header["PIXLISTS"].split(";")[0]
         if table_name not in hdu_list_corr:
             warnings.warn(
-                "Missing table HDU {table_name} for HDU {index_value}, HDU will be ignored"
+                f"Missing table HDU {table_name} for HDU {index_value}, HDU will be ignored"
             )
             continue
         for pix in hdu_list_corr[table_name].data:
-            if pix[5] <= threshold:
+            if pix["THR"] <= threshold:
                 hdu.data[
-                    int(pix[3]) - 1,
-                    int(pix[2]) - 1,
-                    int(pix[1]) - 1,
-                    int(pix[0]) - 1,
-                ] = pix[4]
+                    int(pix["DIM2"]) - 1,
+                    int(pix["X"]) - 1,
+                    int(pix["Y"]) - 1,
+                    int(pix["DIM1"]) - 1,
+                ] = pix["VALUE"]
     return hdu_list_corr

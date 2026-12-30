@@ -11,7 +11,8 @@ from ..desaturation import pixel_desaturation
 @pytest.fixture
 def hdu_list():
     # Create random image
-    image = np.random.random((1, 50, 50, 1))
+    rng = np.random.default_rng(0)
+    image = rng.random((1, 60, 50, 1))
     # 100 random pixel indices to set as NaN
     flat_indices = np.random.choice(image.size, size=100, replace=False)
     coords = np.unravel_index(flat_indices, image.shape)
@@ -74,7 +75,8 @@ def hdu_list():
 
 @pytest.fixture
 def hdu_list_l1():
-    image = np.random.random((1, 50, 50, 1))
+    rng = np.random.default_rng(0)
+    image = rng.random((1, 60, 50, 1))
     flat_indices = np.random.choice(image.size, size=100, replace=False)
     coords = np.unravel_index(flat_indices, image.shape)
     image[coords] = np.nan
@@ -87,6 +89,17 @@ def hdu_list_l1():
 
 
 @pytest.fixture
+def hdu_list_3d():
+    rng = np.random.default_rng(0)
+    image = rng.random((1, 60, 50))
+    hdu = fits.PrimaryHDU(image)
+    hdu.header["NWIN"] = 1
+    hdu.header["EXTNAME"] = "Ne VIII 77.0nm"
+    hdu.header["LEVEL"] = "L2"
+    return fits.HDUList([hdu])
+
+
+@pytest.fixture
 def hdu_list_empty():
     return fits.HDUList([])
 
@@ -94,6 +107,13 @@ def hdu_list_empty():
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_desaturation_l2(hdu_list):
     assert np.isnan(hdu_list[0].data[0, :, :, 0]).sum() == 100
+    assert np.isnan(hdu_list[1].data[0, :, :, 0]).sum() == 100
+    hdutest_corr = pixel_desaturation(hdu_list, threshold=0.8)
+    assert np.isnan(hdu_list[0].data[0, :, :, 0]).sum() == 100
+    assert np.isnan(hdu_list[1].data[0, :, :, 0]).sum() == 100
+    assert type(hdutest_corr) is fits.HDUList
+    assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
+    assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
     hdutest_corr = pixel_desaturation(hdu_list, hdu_index=[0], threshold=0.8)
     assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
     assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
@@ -103,9 +123,6 @@ def test_desaturation_l2(hdu_list):
     hdutest_corr = pixel_desaturation(
         hdu_list, hdu_index="Ne VIII 77.0nm", threshold=0.8
     )
-    assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
-    assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
-    hdutest_corr = pixel_desaturation(hdu_list, hdu_index=0, threshold=0.8)
     assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
     assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
     hdutest_corr = pixel_desaturation(hdu_list, hdu_index=0, threshold=0.6)
@@ -129,11 +146,19 @@ def test_desaturation_l2(hdu_list):
     hdutest_corr = pixel_desaturation(hdu_list, hdu_index="WCSDVARR", threshold=0.6)
     assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 100
     assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
+    hdutest_corr = pixel_desaturation(hdu_list, threshold=1.1)
+    assert np.isnan(hdu_list[0].data[0, :, :, 0]).sum() == 100
+    assert np.isnan(hdu_list[1].data[0, :, :, 0]).sum() == 100
+    assert type(hdutest_corr) is fits.HDUList
+    assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 20
+    assert np.isnan(hdutest_corr[1].data[0, :, :, 0]).sum() == 100
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_desaturation_not_l2(hdu_list_empty, hdu_list_l1):
-    hdutest_corr = pixel_desaturation(hdu_list_l1, hdu_index=[0], threshold=0.8)
+def test_desaturation_not_4d_l2(hdu_list_empty, hdu_list_l1, hdu_list_3d):
+    hdutest_corr = pixel_desaturation(hdu_list_l1, hdu_index=0, threshold=0.8)
     assert np.isnan(hdutest_corr[0].data[0, :, :, 0]).sum() == 100
-    hdutest_corr = pixel_desaturation(hdu_list_empty, hdu_index=[0], threshold=0.8)
+    hdutest_corr = pixel_desaturation(hdu_list_empty, hdu_index=0, threshold=0.8)
     assert len(hdutest_corr) == 0
+    with pytest.raises(ValueError):
+        hdutest_corr = pixel_desaturation(hdu_list_3d, hdu_index=0, threshold=0.8)
