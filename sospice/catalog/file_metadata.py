@@ -336,9 +336,7 @@ class FileMetadata:
             Observer coordinates (defined in Stonyhurst frame)
         """
         # estimate DATE-AVG from available metadata
-        date_avg = self.metadata["DATE-BEG"] + pd.Timedelta(
-            self.metadata["TELAPSE"] / 2, "seconds"
-        )
+        date_avg = self.mid_time()
         observer = HeliographicStonyhurst(
             self.metadata.HGLN_OBS * u.deg,
             self.metadata.HGLT_OBS * u.deg,
@@ -388,7 +386,7 @@ class FileMetadata:
             [max1, min2],
             [max1, max2],
             [min1, max2],
-            [min1, min2],  # close to first vertex
+            [min1, min2],  # close polygon: last vertex = first vertex
         ]
         if (points > 2) and (method == "interp"):
             vertex_all_pixels = list()

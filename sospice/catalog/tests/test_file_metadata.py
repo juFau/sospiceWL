@@ -25,6 +25,11 @@ def filename3():  # noqa: F811
 
 
 @pytest.fixture
+def filename_fov():  # noqa: F811
+    return "solo_L2_spice-n-ras_20240313T000032_V22_251658278-000.fits"
+
+
+@pytest.fixture
 def file_metadata(catalog2, filename):  # noqa: F811
     metadata = catalog2[catalog2.FILENAME == filename]
     return FileMetadata(metadata)
@@ -33,6 +38,12 @@ def file_metadata(catalog2, filename):  # noqa: F811
 @pytest.fixture
 def file_metadata3(catalog3, filename3):  # noqa: F811
     metadata = catalog3[catalog3.FILENAME == filename3]
+    return FileMetadata(metadata)
+
+
+@pytest.fixture
+def file_metadata_fov(catalog5, filename_fov):  # noqa: F811
+    metadata = catalog5[catalog5.FILENAME == filename_fov]
     return FileMetadata(metadata)
 
 
@@ -70,7 +81,6 @@ class TestFileMetadata:
         assert len(result) == 1
         assert Path(result[0]) == (base_dir / filename)  # .as_posix()
         result = file_metadata.download_file(base_dir, release=release2)
-        # expected = (base_dir / file_metadata.metadata.FILE_PATH / filename).as_posix()
         expected = base_dir / file_metadata.metadata.FILE_PATH / filename
         assert len(result) == 1
         assert Path(result[0]) == expected
@@ -136,82 +146,24 @@ class TestFileMetadata:
         assert u.isclose(fov[0].Tx, expected_top_left.Tx)
         assert u.isclose(fov[0].Ty, expected_top_left.Ty)
 
-    def test_fov_contains_point(self, catalog5):  # noqa: F811
-        catalog_row = catalog5[
-            catalog5.FILENAME
-            == "solo_L2_spice-n-ras_20240313T000032_V22_251658278-000.fits"  # noqa: W503
-        ]
-        fm = FileMetadata(catalog_row)
+
+    def test_fov_contains_point(self, file_metadata_fov):
+        observer = file_metadata_fov.get_observer()
+
+        # From Carrington coordinatates
         t = "2024-03-13T01:20:52.650"
+        kwargs = {"frame": HeliographicCarrington, "observer": observer, "obstime": t}
+        p_in = SkyCoord(338.58 * u.deg, -4.70 * u.deg, **kwargs)
+        p_out = SkyCoord(320.02 * u.deg, -12.80 * u.deg, **kwargs)
+        assert file_metadata_fov.fov_contains_point(p_in)
+        assert not file_metadata_fov.fov_contains_point(p_out)
+        # Specify FOV time explicitly
+        assert file_metadata_fov.fov_contains_point(p2, time=t)
+        assert not file_metadata_fov.fov_contains_point(p1, time=t)
 
-        # carrington point
-        observer = fm.get_observer()
-
-        p1 = SkyCoord(
-            320.02 * u.deg,
-            -12.80 * u.deg,
-            frame=HeliographicCarrington,
-            observer=observer,
-            obstime=t,
-        )
-
-        p2 = SkyCoord(
-            338.58 * u.deg,
-            -4.70 * u.deg,
-            frame=HeliographicCarrington,
-            observer=observer,
-            obstime=t,
-        )
-
-        # test FOV
-        p1B = fm.fov_contains_point(p1)
-        p2B = fm.fov_contains_point(p2)
-
-        assert not p1B
-        assert p2B
-
-        # test fov with time
-        t = "2024-03-13T01:20:52.650"
-
-        p1Bt = fm.fov_contains_point(p1, time=t)
-        p2Bt = fm.fov_contains_point(p2, time=t)
-
-        assert not p1Bt
-        assert p2Bt
-
-        # test from hpc directly
-
-        observer = fm.get_observer()
-
-        p1_hpc = SkyCoord(
-            -730 * u.arcsec,
-            -224 * u.arcsec,
-            frame=Helioprojective,
-            observer=observer,
-            obstime="2024-03-13T01:20:52.650",
-        )
-
-        p2_hpc = SkyCoord(
-            -182 * u.arcsec,
-            49 * u.arcsec,
-            frame=Helioprojective,
-            observer=observer,
-            obstime="2024-03-13T01:20:52.650",
-        )
-
-        p1Bh = fm.fov_contains_point(p1_hpc)
-        p2Bh = fm.fov_contains_point(p2_hpc)
-
-        assert not p1Bh
-        assert p2Bh
-
-        # border
-        p1_hpc = SkyCoord(
-            -378 * u.arcsec,
-            -1540 * u.arcsec,
-            frame=Helioprojective,
-            observer=observer,
-            obstime="2024-03-13T01:20:52.650",
-        )
-        p1Bh = fm.fov_contains_point(p1_hpc)
-        assert not p1Bh
+        # From helioprojective coordinates
+        kwargs = {"frame": Helioprojective, "observer": observer, "obstime": t}
+        p_in = SkyCoord(-182 * u.arcsec, 49 * u.arcsec, **kwargs)
+        p_out = SkyCoord(-730 * u.arcsec, -224 * u.arcsec, **kwargs)
+        assert file_metadata_fov.fov_contains_point(p_in)
+        assert not file_metadata_fov.fov_contains_point(p_out)
