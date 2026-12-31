@@ -21,7 +21,7 @@ def _is_valid_spectral_hdu_index(hdu_list, index_value):
     """
     try:
         hdu = hdu_list[index_value]
-    except KeyError, IndexError, TypeError:
+    except (KeyError, IndexError, TypeError):
         warnings.warn(f"Wrong HDU index {index_value}, will be ignored")
         return False
     if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)):
