@@ -1,1 +1,1 @@
-Add a `FileMetadata. method to test whether a point with some coordinates is within FOV.
+Add a `FileMetadata` method to test whether a point with some coordinates is within FOV.
