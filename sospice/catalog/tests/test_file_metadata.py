@@ -146,7 +146,6 @@ class TestFileMetadata:
         assert u.isclose(fov[0].Tx, expected_top_left.Tx)
         assert u.isclose(fov[0].Ty, expected_top_left.Ty)
 
-
     def test_fov_contains_point(self, file_metadata_fov):
         observer = file_metadata_fov.get_observer()
 
@@ -158,8 +157,8 @@ class TestFileMetadata:
         assert file_metadata_fov.fov_contains_point(p_in)
         assert not file_metadata_fov.fov_contains_point(p_out)
         # Specify FOV time explicitly
-        assert file_metadata_fov.fov_contains_point(p2, time=t)
-        assert not file_metadata_fov.fov_contains_point(p1, time=t)
+        assert file_metadata_fov.fov_contains_point(p_in, time=t)
+        assert not file_metadata_fov.fov_contains_point(p_out, time=t)
 
         # From helioprojective coordinates
         kwargs = {"frame": Helioprojective, "observer": observer, "obstime": t}
