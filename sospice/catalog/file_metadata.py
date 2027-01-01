@@ -5,6 +5,8 @@ import warnings
 import numpy as np
 import pandas as pd
 import portion
+from matplotlib import path
+from astropy.time import Time
 
 from parfive import Downloader
 from astropy.utils.data import download_file
@@ -449,3 +451,41 @@ class FileMetadata:
             if "fov_color" in self.metadata.index:
                 text_kwargs["color"] = self.metadata.fov_color
             ax.text_coord(*text_args, **text_kwargs)
+
+    def fov_contains_point(self, point: SkyCoord, time=None):
+        """
+        Test whether a point is inside the SPICE FOV.
+
+        Behaviour is undefined at the FOV boundary.
+
+        Parameters
+        ----------
+        point : SkyCoord
+            Coordinates of the point to check.
+        time : str, datetime-like, astropy.time.Time, optional
+            Time at which the coordinate should be evaluated.
+            If None, the observation mid-time is used.
+
+        Returns
+        -------
+        bool
+            True if the point is inside the FOV, False otherwise.
+        """
+        # Observer and time of the observation
+        observer = self.get_observer()
+        if time is None:
+            time = observer.obstime
+        else:
+            time = Time(time)
+        # HPC frame of the observation
+        frame = Helioprojective(observer=observer, obstime=time)
+        # Convert input point to this HPC frame
+        point_hpc = point.transform_to(frame)
+        # Get FOV coordinates
+        fov = self.get_fov(points=2)
+        fov = fov.transform_to(frame)
+        # Build polygon
+        poly = np.vstack([fov.Tx.to(u.arcsec).value, fov.Ty.to(u.arcsec).value]).T
+        pt = [point_hpc.Tx.to(u.arcsec).value, point_hpc.Ty.to(u.arcsec).value]
+        path_poly = path.Path(poly)
+        return path_poly.contains_point(pt)
